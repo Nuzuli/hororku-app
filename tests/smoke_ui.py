@@ -68,17 +68,47 @@ try:
     assert app.hasil_status.text, "status salin kosong"
     print("SALIN OK: berhasil=%s status=%r" % (copied, app.hasil_status.text))
 
-    # Tab Film: widget video terbuat, file film ada, tombol tidak crash
-    assert os.path.isfile("film-contoh.mp4"), "film-contoh.mp4 hilang"
+    # Tab Film: slideshow gambar (BUKAN pemutar video — ffpyplayer
+    # crash native di HP kelas bawah pada v0.1.1)
+    for nama_file, _sub in m.FILM_ADEGAN:
+        assert os.path.isfile(nama_file), nama_file + " hilang"
+    assert os.path.isfile("ambient.ogg"), "ambient.ogg hilang"
+    assert not hasattr(app, "video"), "widget Video harus sudah dihapus"
     app._show_tab("film")
     for _ in range(10):
         EventLoop.idle()
-    assert app.video is not None
-    assert app.video.source.endswith("film-contoh.mp4")
-    app._on_putar()  # headless boleh gagal putar, tidak boleh crash
-    app._on_ulang()
-    app._show_tab("buat")  # pindah tab menjeda video
-    print("FILM OK: tab Film + widget Video + film-contoh.mp4 ada")
+    assert len(app.film_images) == 4
+    assert app.film_idx == 0
+    assert app.film_images[0].opacity == 1
+    assert app.film_images[1].opacity == 0
+    assert app.film_subtitle.text == m.FILM_ADEGAN[0][1]
+    # Putar -> jeda -> lanjut, secara programatis
+    assert app._on_putar() is True
+    assert app.film_playing is True and app.btn_putar.text == "JEDA"
+    assert app._on_putar() is True  # jeda
+    assert app.film_playing is False and app.btn_putar.text == "PUTAR"
+    assert app._on_putar() is True  # lanjut lagi
+    # Tick melewati batas adegan: maju 1/4 -> 2/4 -> ... -> selesai
+    for target in (1, 2, 3):
+        app._film_tick(m.FILM_DURASI_PER_ADEGAN)
+        assert app.film_idx == target, (app.film_idx, target)
+        assert app.film_images[target].opacity == 1
+        assert app.film_subtitle.text == m.FILM_ADEGAN[target][1]
+    app._film_tick(m.FILM_DURASI_PER_ADEGAN)  # adegan terakhir habis
+    assert app.film_playing is False
+    assert "Selesai" in app.film_status.text
+    assert app.film_progress.value == app.film_progress.max
+    # PUTAR setelah selesai = ulang dari awal
+    assert app._on_putar() is True
+    assert app.film_idx == 0 and app.film_playing is True
+    # ULANG eksplisit + pindah tab menjeda
+    app._film_tick(m.FILM_DURASI_PER_ADEGAN)
+    assert app.film_idx == 1
+    assert app._on_ulang() is True
+    assert app.film_idx == 0 and app.film_elapsed == 0
+    app._show_tab("buat")
+    assert app.film_playing is False, "pindah tab harus menjeda film"
+    print("FILM OK: slideshow 4 adegan, putar/jeda/ulang/selesai jalan")
 
     # Tab Contoh
     app._show_tab("contoh")
@@ -100,10 +130,10 @@ try:
     assert app.data["checklist"][0] is True
     print("CHECKLIST OK: centang tersimpan dan termuat ulang")
 
-    # Screenshot: tab Film (fitur baru v0.1.1), poster tampil lagi
+    # Screenshot: tab Film menampilkan adegan 1 + subtitle
     app._show_tab("film")
-    app.poster.opacity = 1
-    app.video.opacity = 0
+    app.film_elapsed = 0.0
+    app._film_tampil(0)
     app.btn_putar.text = "PUTAR"
     app.film_status.text = "Tekan PUTAR untuk menonton."
     for _ in range(10):

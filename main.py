@@ -1,4 +1,4 @@
-"""HororKu — aplikasi Android (Kivy) v0.1.1.
+"""HororKu — aplikasi Android (Kivy) v0.1.2.
 
 Generator film horor pendek: pilih tema, tokoh, dan akhir cerita,
 lalu aplikasi menyusun judul, logline, dan naskah 4 adegan lengkap
@@ -30,7 +30,8 @@ from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
-from kivy.uix.video import Video
+from kivy.clock import Clock
+from kivy.uix.progressbar import ProgressBar
 
 BG = (0.05, 0.05, 0.08, 1)
 PANEL = (0.13, 0.13, 0.17, 1)
@@ -219,6 +220,23 @@ CHECKLIST_ITEMS = [
 TAHAP = ["PEMBUKA (0:00-0:10)", "TEROR NAIK (0:10-0:30)",
          "PUNCAK (0:30-0:45)", "PENUTUP (0:45-1:00)"]
 
+# Film contoh di tab Film: slideshow gambar + subtitle + audio ambient.
+# SENGAJA bukan pemutar video: provider video ffpyplayer crash native
+# (gambar putih lalu aplikasi keluar) di HP kelas bawah armeabi-v7a
+# pada v0.1.1. Slideshow gambar biasa aman di semua perangkat.
+FILM_JUDUL = "BISIKAN DARI DASAR SUMUR"
+FILM_DURASI_PER_ADEGAN = 11  # detik; 4 adegan = 44 detik
+FILM_ADEGAN = [
+    ("adegan1.jpg",
+     "Malam, hujan gerimis. Raka pulang ke rumah warisan neneknya di Bogor."),
+    ("adegan2.jpg",
+     "Nenek selalu bilang: jangan pernah jawab kalau sumur itu memanggil namamu."),
+    ("adegan3.jpg",
+     "\"Raka... tolong Nenek...\" Di permukaan air, wajah perempuan menatap balik."),
+    ("adegan4.jpg",
+     "Sosok itu sudah berdiri di belakangnya. Kalau sumur memanggil namamu, jangan dijawab."),
+]
+
 
 def buat_film(tema, tokoh, akhir, rng=None):
     """Susun naskah film dari template variasi. Murni, bisa diuji."""
@@ -334,13 +352,8 @@ class HororKuApp(App):
         return root
 
     def _show_tab(self, key):
-        if key != "film" and getattr(self, "video", None) is not None:
-            try:
-                if self.video.state == "play":
-                    self.video.state = "pause"
-                    self.btn_putar.text = "PUTAR"
-            except Exception:
-                pass
+        if key != "film":
+            self._film_jeda()
         self.content.clear_widgets()
         self.content.add_widget(self.panels[key])
         for k, btn in self.nav_buttons.items():
@@ -385,28 +398,32 @@ class HororKuApp(App):
 
     def _tab_film(self):
         box = BoxLayout(orientation="vertical", spacing=8, padding=12)
-        box.add_widget(_label("BISIKAN DARI DASAR SUMUR",
-                              size="20sp", bold=True))
+        box.add_widget(_label(FILM_JUDUL, size="20sp", bold=True))
         box.add_widget(_label(
-            "Film contoh 45 detik, dibuat dari naskah dan prompt "
+            "Film contoh 44 detik, dibuat dari naskah dan prompt "
             "yang dihasilkan aplikasi ini (tab Buat Film, tema "
             "Sumur tua). Tonton langsung di sini, tanpa internet.",
             color=DIM))
-        film_path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "film-contoh.mp4")
-        self.video = Video(source=film_path, state="stop",
-                           options={"eos": "stop"}, allow_stretch=True)
+        dasar = os.path.dirname(os.path.abspath(__file__))
         stage = FloatLayout()
-        self.video.size_hint = (1, 1)
-        self.video.opacity = 0
-        stage.add_widget(self.video)
-        poster_path = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "poster-film.png")
-        self.poster = KivyImage(source=poster_path, allow_stretch=True,
-                                keep_ratio=True, size_hint=(1, 1))
-        stage.add_widget(self.poster)
+        # Empat gambar ditumpuk sejak awal (sudah ter-decode) supaya
+        # pergantian adegan tidak berkedip putih; yang tampil diatur
+        # lewat opacity.
+        self.film_images = []
+        for nama_file, _sub in FILM_ADEGAN:
+            img = KivyImage(source=os.path.join(dasar, nama_file),
+                            fit_mode="contain",
+                            size_hint=(1, 1), pos_hint={"x": 0, "y": 0},
+                            opacity=0)
+            stage.add_widget(img)
+            self.film_images.append(img)
         box.add_widget(stage)
+        self.film_subtitle = _label("", size="16sp", bold=True)
+        box.add_widget(self.film_subtitle)
+        self.film_progress = ProgressBar(
+            max=len(FILM_ADEGAN) * FILM_DURASI_PER_ADEGAN, value=0,
+            size_hint_y=None, height="14dp")
+        box.add_widget(self.film_progress)
         row = BoxLayout(orientation="horizontal", size_hint_y=None,
                         height="52dp", spacing=8)
         self.btn_putar = _btn("PUTAR")
@@ -420,39 +437,117 @@ class HororKuApp(App):
             "Tekan PUTAR. Suara ambient hujan dan drone pelan, "
             "pakai earphone biar terasa.", color=DIM)
         box.add_widget(self.film_status)
+        self.film_idx = 0
+        self.film_elapsed = 0.0  # detik di adegan berjalan
+        self.film_playing = False
+        self._film_event = None
+        self._film_sound = None
+        self._film_sound_pos = 0.0
+        self._film_tampil(0)
         return box
 
-    def _on_putar(self):
+    def _film_tampil(self, idx):
+        self.film_idx = idx
+        for i, img in enumerate(self.film_images):
+            img.opacity = 1 if i == idx else 0
+        self.film_subtitle.text = FILM_ADEGAN[idx][1]
+        self.film_progress.value = (
+            idx * FILM_DURASI_PER_ADEGAN + self.film_elapsed)
+
+    def _film_tick(self, dt):
+        self.film_elapsed += dt
+        if self.film_elapsed >= FILM_DURASI_PER_ADEGAN:
+            if self.film_idx >= len(FILM_ADEGAN) - 1:
+                self._film_selesai()
+                return
+            self.film_elapsed = 0.0
+            self._film_tampil(self.film_idx + 1)
+            self.film_status.text = "Memutar: adegan %d/%d" % (
+                self.film_idx + 1, len(FILM_ADEGAN))
+        else:
+            self.film_progress.value = (
+                self.film_idx * FILM_DURASI_PER_ADEGAN
+                + self.film_elapsed)
+
+    def _film_audio_mulai(self, dari_awal=False):
+        """Putar ambient; kegagalan audio tidak boleh mengganggu film."""
         try:
-            if self.video.state == "play":
-                self.video.state = "pause"
-                self.btn_putar.text = "PUTAR"
-                self.film_status.text = "Jeda. Tekan PUTAR untuk lanjut."
-            else:
-                self.poster.opacity = 0
-                self.video.opacity = 1
-                self.video.state = "play"
-                self.btn_putar.text = "JEDA"
-                self.film_status.text = "Memutar: BISIKAN DARI DASAR SUMUR"
-            return True
+            if self._film_sound is None:
+                from kivy.core.audio import SoundLoader
+                path = os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)),
+                    "ambient.ogg")
+                self._film_sound = SoundLoader.load(path)
+            if self._film_sound is None:
+                return
+            self._film_sound.stop()
+            self._film_sound.play()
+            pos = 0.0 if dari_awal else self._film_sound_pos
+            if pos > 0:
+                try:
+                    self._film_sound.seek(pos)
+                except Exception:
+                    pass
         except Exception:
-            self.film_status.text = (
-                "Pemutar video tidak tersedia di perangkat ini.")
-            return False
+            self._film_sound = None
+
+    def _film_audio_jeda(self):
+        try:
+            if self._film_sound is not None:
+                pos = self._film_sound.get_pos()
+                if pos and pos > 0:
+                    self._film_sound_pos = pos
+                self._film_sound.stop()
+        except Exception:
+            pass
+
+    def _film_mulai(self, dari_awal=False):
+        if self._film_event is not None:
+            self._film_event.cancel()
+        self._film_event = Clock.schedule_interval(self._film_tick, 0.25)
+        self.film_playing = True
+        self.btn_putar.text = "JEDA"
+        self._film_audio_mulai(dari_awal=dari_awal)
+
+    def _film_jeda(self):
+        if not getattr(self, "film_playing", False):
+            return
+        if self._film_event is not None:
+            self._film_event.cancel()
+            self._film_event = None
+        self.film_playing = False
+        self.btn_putar.text = "PUTAR"
+        self._film_audio_jeda()
+
+    def _film_selesai(self):
+        self._film_jeda()
+        self.film_elapsed = float(FILM_DURASI_PER_ADEGAN)
+        self.film_progress.value = self.film_progress.max
+        self._film_sound_pos = 0.0
+        self.film_status.text = (
+            "Selesai. Tekan ULANG DARI AWAL untuk menonton lagi.")
+
+    def _on_putar(self):
+        if self.film_playing:
+            self._film_jeda()
+            self.film_status.text = "Jeda. Tekan PUTAR untuk lanjut."
+        else:
+            if (self.film_idx >= len(FILM_ADEGAN) - 1
+                    and self.film_elapsed >= FILM_DURASI_PER_ADEGAN):
+                return self._on_ulang()
+            self._film_mulai()
+            self.film_status.text = "Memutar: adegan %d/%d" % (
+                self.film_idx + 1, len(FILM_ADEGAN))
+        return True
 
     def _on_ulang(self):
-        try:
-            self.poster.opacity = 0
-            self.video.opacity = 1
-            self.video.seek(0)
-            self.video.state = "play"
-            self.btn_putar.text = "JEDA"
-            self.film_status.text = "Memutar dari awal."
-            return True
-        except Exception:
-            self.film_status.text = (
-                "Pemutar video tidak tersedia di perangkat ini.")
-            return False
+        self.film_elapsed = 0.0
+        self._film_sound_pos = 0.0
+        self._film_tampil(0)
+        self._film_mulai(dari_awal=True)
+        self.film_status.text = "Memutar dari awal: adegan 1/%d" % (
+            len(FILM_ADEGAN))
+        return True
 
     def _tab_contoh(self):
         box = BoxLayout(orientation="vertical", spacing=8, padding=12,

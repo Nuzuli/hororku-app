@@ -13,13 +13,18 @@ package.domain = org.nuzuli
 source.dir = .
 
 # Ekstensi file yang ikut dibundel
-source.include_exts = py,png,jpg,kv,atlas,mp4
+source.include_exts = py,png,jpg,kv,atlas,ogg
 
 # File yang dikecualikan dari bundel
 source.exclude_dirs = tests, .git, .github, venv, .venv, assets-src
 
+# film-contoh.mp4 tetap di repo sebagai arsip, TIDAK dibundel:
+# pemutar video ffpyplayer crash di HP kelas bawah (v0.1.1),
+# tab Film kini slideshow adegan1-4.jpg + ambient.ogg.
+source.exclude_patterns = film-contoh.mp4,poster-film.png,screenshot-headless.png
+
 # Versi aplikasi
-version = 0.1.1
+version = 0.1.2
 
 # Ikon aplikasi
 icon.filename = icon.png
@@ -27,7 +32,7 @@ icon.filename = icon.png
 # Kebutuhan Python — hanya pustaka standar + kivy. TIDAK ada certifi:
 # aplikasi ini 100% lokal/offline, tidak ada panggilan jaringan sama
 # sekali, jadi juga TIDAK meminta izin INTERNET.
-requirements = python3,kivy,ffpyplayer
+requirements = python3,kivy
 
 # Orientasi layar: tegak (portrait)
 orientation = portrait

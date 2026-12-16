@@ -5,8 +5,9 @@ Generator film horor pendek untuk Android (Python + Kivy).
 Pilih tema (sumur tua, rumah tua, kosan, hutan, jembatan), tokoh utama,
 dan akhir cerita (jumpscare, twist, selamat) — HororKu menyusun judul,
 logline, dan naskah 4 adegan lengkap dengan narasi dan prompt video
-bahasa Inggris siap salin ke Kling/Dreamina. Ada tab Contoh (film
-"SUMUR TERAKHIR") dan Checklist produksi dari naskah sampai upload.
+bahasa Inggris siap salin ke Kling/Dreamina. Ada tab Film (film contoh "BISIKAN DARI DASAR SUMUR" yang bisa
+ditonton langsung di aplikasi), tab Contoh (naskah "SUMUR TERAKHIR"),
+dan Checklist produksi dari naskah sampai upload.
 
 - 100% lokal/offline, **tanpa izin INTERNET**, tanpa akun.
 - Konten original dari template variasi di dalam aplikasi.
