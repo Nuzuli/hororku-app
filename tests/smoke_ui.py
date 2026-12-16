@@ -68,6 +68,18 @@ try:
     assert app.hasil_status.text, "status salin kosong"
     print("SALIN OK: berhasil=%s status=%r" % (copied, app.hasil_status.text))
 
+    # Tab Film: widget video terbuat, file film ada, tombol tidak crash
+    assert os.path.isfile("film-contoh.mp4"), "film-contoh.mp4 hilang"
+    app._show_tab("film")
+    for _ in range(10):
+        EventLoop.idle()
+    assert app.video is not None
+    assert app.video.source.endswith("film-contoh.mp4")
+    app._on_putar()  # headless boleh gagal putar, tidak boleh crash
+    app._on_ulang()
+    app._show_tab("buat")  # pindah tab menjeda video
+    print("FILM OK: tab Film + widget Video + film-contoh.mp4 ada")
+
     # Tab Contoh
     app._show_tab("contoh")
     for _ in range(10):
@@ -88,10 +100,12 @@ try:
     assert app.data["checklist"][0] is True
     print("CHECKLIST OK: centang tersimpan dan termuat ulang")
 
-    # Screenshot: tab Buat Film dengan naskah terisi
-    app._show_tab("buat")
-    app.tema_spinner.text = "Sumur tua"
-    app._on_buat()
+    # Screenshot: tab Film (fitur baru v0.1.1), poster tampil lagi
+    app._show_tab("film")
+    app.poster.opacity = 1
+    app.video.opacity = 0
+    app.btn_putar.text = "PUTAR"
+    app.film_status.text = "Tekan PUTAR untuk menonton."
     for _ in range(10):
         EventLoop.idle()
     shot = Window.screenshot(name="screenshot-headless.png")

@@ -13,13 +13,13 @@ package.domain = org.nuzuli
 source.dir = .
 
 # Ekstensi file yang ikut dibundel
-source.include_exts = py,png,jpg,kv,atlas
+source.include_exts = py,png,jpg,kv,atlas,mp4
 
 # File yang dikecualikan dari bundel
-source.exclude_dirs = tests, .git, .github, venv, .venv
+source.exclude_dirs = tests, .git, .github, venv, .venv, assets-src
 
 # Versi aplikasi
-version = 0.1.0
+version = 0.1.1
 
 # Ikon aplikasi
 icon.filename = icon.png
@@ -27,7 +27,7 @@ icon.filename = icon.png
 # Kebutuhan Python — hanya pustaka standar + kivy. TIDAK ada certifi:
 # aplikasi ini 100% lokal/offline, tidak ada panggilan jaringan sama
 # sekali, jadi juga TIDAK meminta izin INTERNET.
-requirements = python3,kivy
+requirements = python3,kivy,ffpyplayer
 
 # Orientasi layar: tegak (portrait)
 orientation = portrait

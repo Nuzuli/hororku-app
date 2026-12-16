@@ -1,4 +1,4 @@
-"""HororKu — aplikasi Android (Kivy) v0.1.0.
+"""HororKu — aplikasi Android (Kivy) v0.1.1.
 
 Generator film horor pendek: pilih tema, tokoh, dan akhir cerita,
 lalu aplikasi menyusun judul, logline, dan naskah 4 adegan lengkap
@@ -24,10 +24,13 @@ from kivy.graphics import Color, Rectangle
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.checkbox import CheckBox
+from kivy.uix.floatlayout import FloatLayout
+from kivy.uix.image import Image as KivyImage
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.spinner import Spinner
 from kivy.uix.textinput import TextInput
+from kivy.uix.video import Video
 
 BG = (0.05, 0.05, 0.08, 1)
 PANEL = (0.13, 0.13, 0.17, 1)
@@ -312,13 +315,15 @@ class HororKuApp(App):
         self.content = BoxLayout(orientation="vertical")
         root.add_widget(self.content)
         self.panels["buat"] = self._tab_buat()
+        self.panels["film"] = self._tab_film()
         self.panels["contoh"] = self._tab_contoh()
         self.panels["checklist"] = self._tab_checklist()
 
         nav = BoxLayout(orientation="horizontal", size_hint_y=None,
                         height="58dp", spacing=4, padding=4)
         self.nav_buttons = {}
-        for key, text in [("buat", "Buat Film"), ("contoh", "Contoh"),
+        for key, text in [("buat", "Buat Film"), ("film", "Film"),
+                          ("contoh", "Contoh"),
                           ("checklist", "Checklist")]:
             btn = _btn(text, color=PANEL, height="50dp")
             btn.bind(on_press=lambda _b, k=key: self._show_tab(k))
@@ -329,6 +334,13 @@ class HororKuApp(App):
         return root
 
     def _show_tab(self, key):
+        if key != "film" and getattr(self, "video", None) is not None:
+            try:
+                if self.video.state == "play":
+                    self.video.state = "pause"
+                    self.btn_putar.text = "PUTAR"
+            except Exception:
+                pass
         self.content.clear_widgets()
         self.content.add_widget(self.panels[key])
         for k, btn in self.nav_buttons.items():
@@ -370,6 +382,77 @@ class HororKuApp(App):
         salin.bind(on_press=lambda _b: self._on_salin())
         box.add_widget(salin)
         return self._scroll(box)
+
+    def _tab_film(self):
+        box = BoxLayout(orientation="vertical", spacing=8, padding=12)
+        box.add_widget(_label("BISIKAN DARI DASAR SUMUR",
+                              size="20sp", bold=True))
+        box.add_widget(_label(
+            "Film contoh 45 detik, dibuat dari naskah dan prompt "
+            "yang dihasilkan aplikasi ini (tab Buat Film, tema "
+            "Sumur tua). Tonton langsung di sini, tanpa internet.",
+            color=DIM))
+        film_path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "film-contoh.mp4")
+        self.video = Video(source=film_path, state="stop",
+                           options={"eos": "stop"}, allow_stretch=True)
+        stage = FloatLayout()
+        self.video.size_hint = (1, 1)
+        self.video.opacity = 0
+        stage.add_widget(self.video)
+        poster_path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "poster-film.png")
+        self.poster = KivyImage(source=poster_path, allow_stretch=True,
+                                keep_ratio=True, size_hint=(1, 1))
+        stage.add_widget(self.poster)
+        box.add_widget(stage)
+        row = BoxLayout(orientation="horizontal", size_hint_y=None,
+                        height="52dp", spacing=8)
+        self.btn_putar = _btn("PUTAR")
+        self.btn_putar.bind(on_press=lambda _b: self._on_putar())
+        row.add_widget(self.btn_putar)
+        btn_ulang = _btn("ULANG DARI AWAL", color=RED_DARK)
+        btn_ulang.bind(on_press=lambda _b: self._on_ulang())
+        row.add_widget(btn_ulang)
+        box.add_widget(row)
+        self.film_status = _label(
+            "Tekan PUTAR. Suara ambient hujan dan drone pelan, "
+            "pakai earphone biar terasa.", color=DIM)
+        box.add_widget(self.film_status)
+        return box
+
+    def _on_putar(self):
+        try:
+            if self.video.state == "play":
+                self.video.state = "pause"
+                self.btn_putar.text = "PUTAR"
+                self.film_status.text = "Jeda. Tekan PUTAR untuk lanjut."
+            else:
+                self.poster.opacity = 0
+                self.video.opacity = 1
+                self.video.state = "play"
+                self.btn_putar.text = "JEDA"
+                self.film_status.text = "Memutar: BISIKAN DARI DASAR SUMUR"
+            return True
+        except Exception:
+            self.film_status.text = (
+                "Pemutar video tidak tersedia di perangkat ini.")
+            return False
+
+    def _on_ulang(self):
+        try:
+            self.poster.opacity = 0
+            self.video.opacity = 1
+            self.video.seek(0)
+            self.video.state = "play"
+            self.btn_putar.text = "JEDA"
+            self.film_status.text = "Memutar dari awal."
+            return True
+        except Exception:
+            self.film_status.text = (
+                "Pemutar video tidak tersedia di perangkat ini.")
+            return False
 
     def _tab_contoh(self):
         box = BoxLayout(orientation="vertical", spacing=8, padding=12,
