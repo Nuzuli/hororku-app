@@ -225,7 +225,7 @@ TAHAP = ["PEMBUKA (0:00-0:10)", "TEROR NAIK (0:10-0:30)",
 # (gambar putih lalu aplikasi keluar) di HP kelas bawah armeabi-v7a
 # pada v0.1.1. Slideshow gambar biasa aman di semua perangkat.
 FILM_JUDUL = "BISIKAN DARI DASAR SUMUR"
-FILM_DURASI_PER_ADEGAN = 11  # detik; 4 adegan = 44 detik
+FILM_DURASI_PER_ADEGAN = 6  # detik; 4 adegan = 24 detik
 FILM_ADEGAN = [
     ("adegan1.jpg",
      "Malam, hujan gerimis. Raka pulang ke rumah warisan neneknya di Bogor."),
@@ -400,7 +400,7 @@ class HororKuApp(App):
         box = BoxLayout(orientation="vertical", spacing=8, padding=12)
         box.add_widget(_label(FILM_JUDUL, size="20sp", bold=True))
         box.add_widget(_label(
-            "Film contoh 44 detik, dibuat dari naskah dan prompt "
+            "Film contoh 24 detik, dibuat dari naskah dan prompt "
             "yang dihasilkan aplikasi ini (tab Buat Film, tema "
             "Sumur tua). Tonton langsung di sini, tanpa internet.",
             color=DIM))
@@ -414,7 +414,7 @@ class HororKuApp(App):
             img = KivyImage(source=os.path.join(dasar, nama_file),
                             fit_mode="contain",
                             size_hint=(1, 1), pos_hint={"x": 0, "y": 0},
-                            opacity=0)
+                            opacity=0, disabled=True)
             stage.add_widget(img)
             self.film_images.append(img)
         box.add_widget(stage)
@@ -454,23 +454,37 @@ class HororKuApp(App):
         self.film_progress.value = (
             idx * FILM_DURASI_PER_ADEGAN + self.film_elapsed)
 
+    def _film_status_putar(self):
+        total = len(FILM_ADEGAN) * FILM_DURASI_PER_ADEGAN
+        detik = int(self.film_idx * FILM_DURASI_PER_ADEGAN
+                    + self.film_elapsed)
+        self.film_status.text = "Memutar: adegan %d/%d - detik %d/%d" % (
+            self.film_idx + 1, len(FILM_ADEGAN), detik, total)
+
     def _film_tick(self, dt):
-        self.film_elapsed += dt
-        if self.film_elapsed >= FILM_DURASI_PER_ADEGAN:
-            if self.film_idx >= len(FILM_ADEGAN) - 1:
-                self._film_selesai()
-                return
-            self.film_elapsed = 0.0
-            self._film_tampil(self.film_idx + 1)
-            self.film_status.text = "Memutar: adegan %d/%d" % (
-                self.film_idx + 1, len(FILM_ADEGAN))
-        else:
-            self.film_progress.value = (
-                self.film_idx * FILM_DURASI_PER_ADEGAN
-                + self.film_elapsed)
+        try:
+            self.film_elapsed += dt
+            if self.film_elapsed >= FILM_DURASI_PER_ADEGAN:
+                if self.film_idx >= len(FILM_ADEGAN) - 1:
+                    self._film_selesai()
+                    return
+                self.film_elapsed = 0.0
+                self._film_tampil(self.film_idx + 1)
+            else:
+                self.film_progress.value = (
+                    self.film_idx * FILM_DURASI_PER_ADEGAN
+                    + self.film_elapsed)
+            self._film_status_putar()
+        except Exception:
+            pass
 
     def _film_audio_mulai(self, dari_awal=False):
-        """Putar ambient; kegagalan audio tidak boleh mengganggu film."""
+        """Putar ambient; kegagalan audio tidak boleh mengganggu film.
+
+        Dipanggil TERPISAH lewat Clock setelah UI berubah, supaya
+        SoundLoader yang lambat/menggantung di Android tidak membekukan
+        tombol PUTAR sebelum status sempat tampil.
+        """
         try:
             if self._film_sound is None:
                 from kivy.core.audio import SoundLoader
@@ -502,21 +516,39 @@ class HororKuApp(App):
             pass
 
     def _film_mulai(self, dari_awal=False):
-        if self._film_event is not None:
-            self._film_event.cancel()
-        self._film_event = Clock.schedule_interval(self._film_tick, 0.25)
+        # 1) UI berubah SEKETIKA, sebelum hal lain apa pun.
         self.film_playing = True
         self.btn_putar.text = "JEDA"
-        self._film_audio_mulai(dari_awal=dari_awal)
+        self._film_status_putar()
+        # 2) Timer adegan.
+        try:
+            if self._film_event is not None:
+                self._film_event.cancel()
+            self._film_event = Clock.schedule_interval(
+                self._film_tick, 0.25)
+        except Exception:
+            self._film_event = None
+        # 3) Audio belakangan, di frame berikutnya, terbungkus total.
+        try:
+            Clock.schedule_once(
+                lambda _dt: self._film_audio_mulai(dari_awal), 0.5)
+        except Exception:
+            pass
 
     def _film_jeda(self):
         if not getattr(self, "film_playing", False):
             return
-        if self._film_event is not None:
-            self._film_event.cancel()
-            self._film_event = None
         self.film_playing = False
-        self.btn_putar.text = "PUTAR"
+        try:
+            self.btn_putar.text = "PUTAR"
+        except Exception:
+            pass
+        try:
+            if self._film_event is not None:
+                self._film_event.cancel()
+                self._film_event = None
+        except Exception:
+            pass
         self._film_audio_jeda()
 
     def _film_selesai(self):
@@ -528,25 +560,31 @@ class HororKuApp(App):
             "Selesai. Tekan ULANG DARI AWAL untuk menonton lagi.")
 
     def _on_putar(self):
-        if self.film_playing:
-            self._film_jeda()
-            self.film_status.text = "Jeda. Tekan PUTAR untuk lanjut."
-        else:
-            if (self.film_idx >= len(FILM_ADEGAN) - 1
-                    and self.film_elapsed >= FILM_DURASI_PER_ADEGAN):
-                return self._on_ulang()
-            self._film_mulai()
-            self.film_status.text = "Memutar: adegan %d/%d" % (
-                self.film_idx + 1, len(FILM_ADEGAN))
+        # Status berubah pada baris pertama: pengguna langsung melihat
+        # tombolnya merespons, apa pun yang terjadi sesudahnya.
+        try:
+            if self.film_playing:
+                self.film_status.text = "Jeda. Tekan PUTAR untuk lanjut."
+                self._film_jeda()
+            else:
+                if (self.film_idx >= len(FILM_ADEGAN) - 1
+                        and self.film_elapsed >= FILM_DURASI_PER_ADEGAN):
+                    return self._on_ulang()
+                self.film_status.text = "Memutar..."
+                self._film_mulai()
+        except Exception as exc:  # jangan pernah gagal diam-diam
+            self.film_status.text = "Gagal memutar: %s" % exc
         return True
 
     def _on_ulang(self):
-        self.film_elapsed = 0.0
-        self._film_sound_pos = 0.0
-        self._film_tampil(0)
-        self._film_mulai(dari_awal=True)
-        self.film_status.text = "Memutar dari awal: adegan 1/%d" % (
-            len(FILM_ADEGAN))
+        try:
+            self.film_status.text = "Memutar dari awal..."
+            self.film_elapsed = 0.0
+            self._film_sound_pos = 0.0
+            self._film_tampil(0)
+            self._film_mulai(dari_awal=True)
+        except Exception as exc:
+            self.film_status.text = "Gagal memutar: %s" % exc
         return True
 
     def _tab_contoh(self):

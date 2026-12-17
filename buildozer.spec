@@ -24,7 +24,7 @@ source.exclude_dirs = tests, .git, .github, venv, .venv, assets-src
 source.exclude_patterns = film-contoh.mp4,poster-film.png,screenshot-headless.png
 
 # Versi aplikasi
-version = 0.1.2
+version = 0.1.3
 
 # Ikon aplikasi
 icon.filename = icon.png

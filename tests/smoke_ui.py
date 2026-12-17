@@ -82,12 +82,35 @@ try:
     assert app.film_images[0].opacity == 1
     assert app.film_images[1].opacity == 0
     assert app.film_subtitle.text == m.FILM_ADEGAN[0][1]
-    # Putar -> jeda -> lanjut, secara programatis
-    assert app._on_putar() is True
-    assert app.film_playing is True and app.btn_putar.text == "JEDA"
-    assert app._on_putar() is True  # jeda
+    # Tidak ada gambar/widget transparan yang menutupi tombol PUTAR
+    def _rect_window(w):
+        # pos widget Kivy di pohon layout ini sudah koordinat jendela
+        return (w.x, w.y, w.x + w.width, w.y + w.height)
+    bx0, by0, bx1, by1 = _rect_window(app.btn_putar)
+    bcx, bcy = (bx0 + bx1) / 2, (by0 + by1) / 2
+    for img in app.film_images:
+        assert img.disabled, "gambar adegan harus disabled (anti overlay)"
+        ix0, iy0, ix1, iy1 = _rect_window(img)
+        assert not (ix0 <= bcx <= ix1 and iy0 <= bcy <= iy1), \
+            "gambar adegan menutupi tombol PUTAR"
+    print("OVERLAY OK: tombol PUTAR tidak tertutup gambar")
+    # Putar -> jeda -> lanjut lewat dispatch on_press (simulasi sentuhan
+    # tombol, bukan memanggil handler langsung)
+    app.btn_putar.dispatch("on_press")
+    assert app.film_playing is True and app.btn_putar.text == "JEDA", \
+        (app.film_playing, app.btn_putar.text)
+    assert "Memutar" in app.film_status.text, app.film_status.text
+    # Indikator detik berubah saat tick berjalan
+    status_awal = app.film_status.text
+    app._film_tick(1.0)
+    assert app.film_status.text != status_awal, app.film_status.text
+    assert "detik 1/" in app.film_status.text, app.film_status.text
+    app.film_elapsed = 0.0
+    app.btn_putar.dispatch("on_press")  # jeda
     assert app.film_playing is False and app.btn_putar.text == "PUTAR"
-    assert app._on_putar() is True  # lanjut lagi
+    assert "Jeda" in app.film_status.text
+    app.btn_putar.dispatch("on_press")  # lanjut lagi
+    assert app.film_playing is True
     # Tick melewati batas adegan: maju 1/4 -> 2/4 -> ... -> selesai
     for target in (1, 2, 3):
         app._film_tick(m.FILM_DURASI_PER_ADEGAN)
